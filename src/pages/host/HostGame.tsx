@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useEffect, useState, useContext, useRef } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { SocketContext } from '../../context/SocketContext';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
@@ -27,15 +27,21 @@ const HostGame: React.FC = () => {
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(-1);
     const [timeLeft, setTimeLeft] = useState(0);
     const [answersCount, setAnswersCount] = useState<Record<number, number>>({ 0: 0, 1: 0, 2: 0, 3: 0 });
+    const [totalAnswered, setTotalAnswered] = useState(0);
+    const totalPlayers: number = location.state?.players?.length ?? 0;
     const [showResults, setShowResults] = useState(false);
     const [showLeaderboard, setShowLeaderboard] = useState(false);
     const [leaderboardData, setLeaderboardData] = useState<PlayerScore[]>([]);
+    // Countdown shown on leaderboard before auto-advancing to next question
+    const [leaderboardCountdown, setLeaderboardCountdown] = useState<number | null>(null);
+    const autoNextRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         if (!socket) return;
 
         socket.on('player-answered', (data: { answerIndex: number }) => {
             setAnswersCount(prev => ({ ...prev, [data.answerIndex]: (prev[data.answerIndex] || 0) + 1 }));
+            setTotalAnswered(prev => prev + 1);
         });
 
         socket.on('leaderboard', (data: PlayerScore[]) => {
@@ -49,8 +55,9 @@ const HostGame: React.FC = () => {
         };
     }, [socket]);
 
+    // Timer countdown
     useEffect(() => {
-        let timer: any;
+        let timer: ReturnType<typeof setTimeout>;
         if (timeLeft > 0 && !showResults) {
             timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
         } else if (timeLeft === 0 && currentQuestionIndex >= 0 && !showResults) {
@@ -60,7 +67,33 @@ const HostGame: React.FC = () => {
         return () => clearTimeout(timer);
     }, [timeLeft, showResults, currentQuestionIndex, socket, pin]);
 
+    // Auto-advance countdown on leaderboard (only if there are more questions)
+    useEffect(() => {
+        if (!showLeaderboard) {
+            setLeaderboardCountdown(null);
+            if (autoNextRef.current) clearTimeout(autoNextRef.current);
+            return;
+        }
+        const isFinal = currentQuestionIndex >= quiz.questions.length - 1;
+        if (isFinal) return; // Don't auto-advance on the final leaderboard
+
+        setLeaderboardCountdown(5);
+    }, [showLeaderboard, currentQuestionIndex, quiz]);
+
+    useEffect(() => {
+        if (leaderboardCountdown === null) return;
+        if (leaderboardCountdown === 0) {
+            handleNextQuestion();
+            return;
+        }
+        const t = setTimeout(() => setLeaderboardCountdown(c => (c !== null ? c - 1 : null)), 1000);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [leaderboardCountdown]);
+
     const handleNextQuestion = () => {
+        if (autoNextRef.current) clearTimeout(autoNextRef.current);
+        setLeaderboardCountdown(null);
         const nextIndex = currentQuestionIndex + 1;
         if (nextIndex < quiz.questions.length) {
             const q = quiz.questions[nextIndex];
@@ -69,7 +102,7 @@ const HostGame: React.FC = () => {
             setShowResults(false);
             setShowLeaderboard(false);
             setAnswersCount({ 0: 0, 1: 0, 2: 0, 3: 0 });
-
+            setTotalAnswered(0);
             socket?.emit('next-question', { pin, question: q });
         } else {
             socket?.emit('show-leaderboard', pin);
@@ -83,6 +116,9 @@ const HostGame: React.FC = () => {
     if (!quiz) return <div>Loading or no quiz data...</div>;
 
     const isFinalLeaderboard = currentQuestionIndex >= quiz.questions.length - 1;
+
+    // All players answered early — show a "Next" button before timer expires
+    const allAnswered = totalPlayers > 0 && totalAnswered >= totalPlayers;
 
     if (showLeaderboard) {
         return (
@@ -153,19 +189,31 @@ const HostGame: React.FC = () => {
                     </AnimatePresence>
                 </div>
 
-                <div className="mt-16 flex gap-4 z-10">
+                <div className="mt-16 flex flex-col items-center gap-4 z-10">
                     {!isFinalLeaderboard ? (
-                        <motion.button
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ delay: 1 }}
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={handleNextQuestion}
-                            className="bg-kahootBlue text-white font-bold text-2xl py-4 px-12 rounded-lg shadow-xl border-b-4 border-blue-800 hover:bg-blue-600 transition"
-                        >
-                            Next Question
-                        </motion.button>
+                        <>
+                            {leaderboardCountdown !== null && (
+                                <motion.p
+                                    key={leaderboardCountdown}
+                                    initial={{ scale: 1.3, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    className="text-white/70 text-2xl font-bold"
+                                >
+                                    Next question in {leaderboardCountdown}s...
+                                </motion.p>
+                            )}
+                            <motion.button
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{ delay: 0.5 }}
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                onClick={handleNextQuestion}
+                                className="bg-kahootBlue text-white font-bold text-2xl py-4 px-12 rounded-lg shadow-xl border-b-4 border-blue-800 hover:bg-blue-600 transition"
+                            >
+                                Next Question →
+                            </motion.button>
+                        </>
                     ) : (
                         <motion.button
                             initial={{ opacity: 0 }}
@@ -212,8 +260,21 @@ const HostGame: React.FC = () => {
                 <h2 className="text-4xl font-extrabold text-gray-800">{currentQ.questionText}</h2>
 
                 {!showResults && (
-                    <div className="absolute right-8 top-1/2 -translate-y-1/2 bg-purple-600 text-white w-20 h-20 rounded-full flex items-center justify-center text-3xl font-bold shadow-lg">
-                        {timeLeft}
+                    <div className="absolute right-8 top-1/2 -translate-y-1/2 flex flex-col items-center gap-2">
+                        <div className="bg-purple-600 text-white w-20 h-20 rounded-full flex items-center justify-center text-3xl font-bold shadow-lg">
+                            {timeLeft}
+                        </div>
+                        {/* Show early Next button if all players answered */}
+                        {allAnswered && (
+                            <motion.button
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                onClick={handleShowLeaderboard}
+                                className="bg-kahootBlue text-white font-bold text-sm py-2 px-4 rounded shadow-lg hover:brightness-110 transition"
+                            >
+                                All Answered — Next ✓
+                            </motion.button>
+                        )}
                     </div>
                 )}
 
@@ -226,6 +287,20 @@ const HostGame: React.FC = () => {
                     </button>
                 )}
             </div>
+
+            {/* Answer count progress */}
+            {!showResults && totalPlayers > 0 && (
+                <div className="bg-white border-t border-gray-100 px-8 py-2 flex items-center gap-3 text-gray-500 text-sm font-semibold">
+                    <div className="flex-1 bg-gray-200 rounded-full h-2 overflow-hidden">
+                        <motion.div
+                            className="bg-kahootBlue h-2 rounded-full"
+                            animate={{ width: `${(totalAnswered / totalPlayers) * 100}%` }}
+                            transition={{ ease: 'easeOut' }}
+                        />
+                    </div>
+                    <span>{totalAnswered} / {totalPlayers} answered</span>
+                </div>
+            )}
 
             <div className="flex-1 flex flex-col items-center justify-center p-8">
                 {showResults ? (

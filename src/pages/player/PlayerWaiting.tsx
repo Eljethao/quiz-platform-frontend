@@ -24,9 +24,16 @@ const PlayerWaiting: React.FC = () => {
             navigate(`/play/game`, { state: { question: questionData } });
         });
 
+        // If the player already answered this question (detected on rejoin),
+        // navigate them to PlayerGame which will show the waiting spinner (hasAnswered=true)
+        socket.on('already-answered', () => {
+            navigate(`/play/game`, { state: { question: null, alreadyAnswered: true } });
+        });
+
         return () => {
             socket.off('game-started');
             socket.off('question-started');
+            socket.off('already-answered');
         };
     }, [socket, pin, nickname, avatar, navigate]);
 

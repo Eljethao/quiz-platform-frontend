@@ -13,9 +13,11 @@ const PlayerGame: React.FC = () => {
     const { player } = useContext(PlayerContext);
 
     const { pin, nickname } = player;
-    const { question } = location.state || {};
+    const { question, alreadyAnswered } = location.state || {};
 
-    const [hasAnswered, setHasAnswered] = useState(false);
+    // If the server told us we already answered this question (e.g., after page refresh),
+    // start in the waiting state so the question is not shown again.
+    const [hasAnswered, setHasAnswered] = useState(alreadyAnswered === true);
 
     useEffect(() => {
         if (!pin || !nickname || !question || !socket) {

@@ -15,12 +15,15 @@ const PlayerResults: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const socket = useContext(SocketContext);
-    const { player } = useContext(PlayerContext);
+    const { player, clearPlayerState } = useContext(PlayerContext);
     const { width, height } = useWindowSize();
 
     const { pin, nickname } = player;
     const { result } = location.state || {};
+
     const [position, setPosition] = useState<number | null>(null);
+    const [isFinalResult, setIsFinalResult] = useState(false);
+    const [finalScore, setFinalScore] = useState<number | null>(null);
 
     useEffect(() => {
         if (!pin || !nickname || !result || !socket) {
@@ -29,14 +32,16 @@ const PlayerResults: React.FC = () => {
         }
 
         socket.on('question-started', (questionData: any) => {
-            navigate(`/play/game`, { state: { pin, nickname, question: questionData } });
+            navigate(`/play/game`, { state: { question: questionData } });
         });
 
         socket.on('leaderboard', (data: PlayerScore[]) => {
             const idx = data.findIndex(p => p.nickname === nickname);
             if (idx !== -1) {
                 setPosition(idx + 1);
+                setFinalScore(data[idx].score);
             }
+            setIsFinalResult(true); // server sends leaderboard = final results for player
         });
 
         return () => {
@@ -57,10 +62,75 @@ const PlayerResults: React.FC = () => {
         bgColor = 'bg-kahootGreen';
         titleText = 'Correct!';
     } else if (isTimeout) {
-        bgColor = 'bg-kahootPurple'; // Use a neutral color for timeout
+        bgColor = 'bg-kahootPurple';
         titleText = 'Time is Up!';
     }
 
+    // ── Final Results Screen ──────────────────────────────────────────
+    if (isFinalResult) {
+        const handleGoHome = () => {
+            clearPlayerState(); // clear the localStorage session
+            navigate('/');
+        };
+
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-kahootPurple to-indigo-900 flex flex-col py-16 items-center text-white px-4 relative overflow-hidden">
+                <Confetti width={width} height={height} recycle={false} numberOfPieces={600} gravity={0.12} />
+
+                <motion.h1
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: 'spring', bounce: 0.5 }}
+                    className="text-5xl md:text-7xl font-black mb-4 drop-shadow-xl z-10 text-center"
+                >
+                    Game Over! 🎉
+                </motion.h1>
+
+                {position && (
+                    <motion.p
+                        initial={{ y: 20, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        transition={{ delay: 0.3 }}
+                        className="text-3xl font-bold mb-6 drop-shadow z-10 text-center text-yellow-300"
+                    >
+                        You placed #{position}!
+                    </motion.p>
+                )}
+
+                <motion.div
+                    initial={{ y: 50, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ delay: 0.6 }}
+                    className="bg-black/30 backdrop-blur-sm rounded-2xl p-10 w-full max-w-sm text-center border border-white/10 shadow-2xl z-10 mb-10"
+                >
+                    <p className="text-xl font-semibold mb-2 text-white/80 uppercase tracking-widest">Final Score</p>
+                    <motion.p
+                        key={finalScore}
+                        initial={{ scale: 1.5 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: 'spring', bounce: 0.5 }}
+                        className="text-7xl font-black"
+                    >
+                        {finalScore ?? result.score}
+                    </motion.p>
+                </motion.div>
+
+                <motion.button
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 1.2 }}
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={handleGoHome}
+                    className="bg-white text-kahootPurple font-black text-2xl py-4 px-12 rounded-xl shadow-xl border-b-4 border-white/30 hover:bg-gray-100 transition z-10"
+                >
+                    🏠 Go Home
+                </motion.button>
+            </div>
+        );
+    }
+
+    // ── Per-Question Result Screen ────────────────────────────────────
     return (
         <div className={`min-h-screen ${bgColor} flex flex-col py-16 items-center text-white px-4 relative overflow-hidden`}>
             {isCorrect && <Confetti width={width} height={height} recycle={false} numberOfPieces={500} />}
