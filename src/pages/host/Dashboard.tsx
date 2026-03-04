@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useContext } from 'react';
-import axios from 'axios';
-import { AuthContext } from '../../context/AuthContext';
+import React, { useEffect, useState, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AuthContext } from '../../context/AuthContext';
+import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
+import { API_BASE_URL } from '../../config/api';
 import { FiPlay, FiEdit, FiTrash2, FiPlus } from 'react-icons/fi';
 
 interface Question {
@@ -34,7 +35,7 @@ const Dashboard: React.FC = () => {
     const fetchQuizzes = async () => {
         try {
             if (token) {
-                const res = await axios.get('http://localhost:8000/api/quizzes', {
+                const res = await axios.get(`${API_BASE_URL}/api/quizzes`, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 setQuizzes(res.data);
@@ -55,7 +56,7 @@ const Dashboard: React.FC = () => {
     const handleDelete = async (id: string) => {
         try {
             if (token) {
-                await axios.delete(`http://localhost:8000/api/quizzes/${id}`, {
+                await axios.delete(`${API_BASE_URL}/api/quizzes/${id}`, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 fetchQuizzes();

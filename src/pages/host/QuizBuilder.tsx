@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { AuthContext } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
+import { API_BASE_URL } from '../../config/api';
 import { FiPlus, FiTrash2, FiSave, FiArrowLeft } from 'react-icons/fi';
 
 interface Question {
@@ -48,7 +49,7 @@ const QuizBuilder: React.FC = () => {
 
     const fetchQuiz = async (quizId: string) => {
         try {
-            const res = await axios.get(`http://localhost:8000/api/quizzes/${quizId}`, {
+            const res = await axios.get(`${API_BASE_URL}/api/quizzes/${quizId}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             setQuiz(res.data);
@@ -63,12 +64,12 @@ const QuizBuilder: React.FC = () => {
         try {
             if (id) {
                 // Update existing
-                await axios.put(`http://localhost:8000/api/quizzes/${id}`, quiz, {
+                await axios.put(`${API_BASE_URL}/api/quizzes/${id}`, quiz, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
             } else {
                 // Create new
-                await axios.post('http://localhost:8000/api/quizzes', quiz, {
+                await axios.post(`${API_BASE_URL}/api/quizzes`, quiz, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
             }

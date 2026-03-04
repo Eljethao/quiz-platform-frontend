@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect, ReactNode } from 'react';
+import { API_BASE_URL } from '../config/api';
 import axios from 'axios';
 
 interface UserData {
@@ -42,7 +43,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const login = async (email: string, password: string): Promise<boolean> => {
         try {
-            const res = await axios.post('http://localhost:8000/api/auth/login', { email, password });
+            const res = await axios.post(`${API_BASE_URL}/api/auth/login`, { email, password });
             setToken(res.data.token);
             setUser(res.data.user);
             return true;
@@ -54,7 +55,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const register = async (username: string, email: string, password: string): Promise<boolean> => {
         try {
-            const res = await axios.post('http://localhost:8000/api/auth/register', { username, email, password });
+            const res = await axios.post(`${API_BASE_URL}/api/auth/register`, { username, email, password });
             setToken(res.data.token);
             setUser(res.data.user);
             return true;

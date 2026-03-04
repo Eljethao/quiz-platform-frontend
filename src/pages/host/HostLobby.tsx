@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { SocketContext } from '../../context/SocketContext';
 import { AuthContext } from '../../context/AuthContext';
 import axios from 'axios';
+import { API_BASE_URL } from '../../config/api';
 
 interface Player {
     nickname: string;
@@ -29,7 +30,7 @@ const HostLobby: React.FC = () => {
         const fetchQuiz = async () => {
             try {
                 if (token) {
-                    const res = await axios.get(`http://localhost:8000/api/quizzes/${quizId}`, {
+                    const res = await axios.get(`${API_BASE_URL}/api/quizzes/${quizId}`, {
                         headers: { Authorization: `Bearer ${token}` }
                     });
                     setQuiz(res.data);
