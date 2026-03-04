@@ -1,5 +1,5 @@
-import React, { useEffect, useContext } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { SocketContext } from '../context/SocketContext';
 import { PlayerContext } from '../context/PlayerContext';
 
@@ -7,35 +7,41 @@ const GameSessionManager: React.FC<{ children: React.ReactNode }> = ({ children 
     const socket = useContext(SocketContext);
     const { player } = useContext(PlayerContext);
     const navigate = useNavigate();
-    const location = useLocation();
+    const hasRejoined = useRef(false);
 
     useEffect(() => {
-        // If we have an active player session in context, and a socket, but we are on a play route
-        // We should ensure the server considers us connected.
-        if (socket && player.pin && player.nickname && location.pathname.startsWith('/play')) {
-            // Because player-join on the backend is idempotent for existing nicknames,
-            // we can confidently emit this to "re-bind" our socket ID to the game state
-            socket.emit('player-join', {
-                pin: player.pin,
-                nickname: player.nickname,
-                avatar: player.avatar
-            });
-
-            // The backend catch-up logic we added will fire 'question-started' if a question is active.
-            // That will route the player to /play/game automatically if they were stuck in /play/waiting.
-
-            const handleKick = (msg: string) => {
-                if (msg === 'Game not found') {
-                    navigate('/');
-                }
-            };
-
-            socket.on('error', handleKick);
-            return () => {
-                socket.off('error', handleKick);
-            };
+        if (!socket || !player.pin || !player.nickname) {
+            hasRejoined.current = false;
+            return;
         }
-    }, [socket, player.pin, player.nickname, player.avatar, location.pathname, navigate]);
+
+        // Only rejoin once per socket connection lifecycle, not on every route change.
+        // This prevents the GameSessionManager from spamming 'player-join' when the
+        // player navigates between /play/game → /play/results, which would cause the
+        // backend to emit 'question-started' again and reset the answered state.
+        if (hasRejoined.current) return;
+        hasRejoined.current = true;
+
+        socket.emit('player-join', {
+            pin: player.pin,
+            nickname: player.nickname,
+            avatar: player.avatar
+        });
+
+        const handleKick = (msg: string) => {
+            if (msg === 'Game not found') {
+                navigate('/');
+            }
+        };
+
+        socket.on('error', handleKick);
+        return () => {
+            socket.off('error', handleKick);
+        };
+    }, [socket, player.pin, player.nickname, player.avatar, navigate]);
+    // ↑ Intentionally removed location.pathname from deps.
+    //   We only want to rejoin when the socket or player identity changes,
+    //   not on every navigation event.
 
     return <>{children}</>;
 };
