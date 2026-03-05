@@ -13,16 +13,22 @@ const PlayerGame: React.FC = () => {
     const { player } = useContext(PlayerContext);
 
     const { pin, nickname } = player;
-    const { question, alreadyAnswered } = location.state || {};
+    const { alreadyAnswered } = location.state || {};
 
     // If the server told us we already answered this question (e.g., after page refresh),
     // start in the waiting state so the question is not shown again.
+    const [currentQuestion, setCurrentQuestion] = useState(location.state?.question || null);
     const [hasAnswered, setHasAnswered] = useState(alreadyAnswered === true);
+    const [isRecovering, setIsRecovering] = useState(!currentQuestion);
 
     useEffect(() => {
-        if (!pin || !nickname || !question || !socket) {
+        if (!pin || !nickname || !socket) {
             navigate('/');
             return;
+        }
+
+        if (isRecovering) {
+            socket.emit('request-current-state', { pin, isHost: false });
         }
 
         socket.on('answer-result', (result: any) => {
@@ -31,14 +37,23 @@ const PlayerGame: React.FC = () => {
 
         socket.on('question-started', (questionData: any) => {
             setHasAnswered(false);
-            navigate(`/play/game`, { state: { question: questionData }, replace: true });
+            setCurrentQuestion(questionData);
+            setIsRecovering(false);
+            // Update history state so a normal refresh next time might catch it
+            window.history.replaceState({ ...window.history.state, usr: { question: questionData } }, '');
+        });
+
+        socket.on('already-answered', () => {
+            setHasAnswered(true);
+            setIsRecovering(false);
         });
 
         return () => {
             socket.off('answer-result');
             socket.off('question-started');
+            socket.off('already-answered');
         };
-    }, [socket, pin, nickname, question, navigate]);
+    }, [socket, pin, nickname, isRecovering, navigate]);
 
     const handleAnswerSubmit = (index: number) => {
         if (hasAnswered || !socket) return;
@@ -46,7 +61,14 @@ const PlayerGame: React.FC = () => {
         socket.emit('submit-answer', { pin, answerIndex: index });
     };
 
-    if (!question) return null;
+    if (isRecovering || !currentQuestion) {
+        return (
+            <div className="min-h-screen bg-kahootPurple flex flex-col justify-center items-center text-white">
+                <h1 className="text-3xl font-bold mb-4">Reconnecting to game...</h1>
+                <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-white mt-4" />
+            </div>
+        );
+    }
 
     if (hasAnswered) {
         return (
@@ -87,12 +109,12 @@ const PlayerGame: React.FC = () => {
                 animate={{ y: 0, opacity: 1 }}
                 className="bg-white p-6 md:p-10 text-center shadow-lg rounded-2xl mb-6 max-w-4xl mx-auto w-full border border-gray-100"
             >
-                <h2 className="text-3xl md:text-5xl font-black text-gray-800 tracking-tight">{question.questionText}</h2>
+                <h2 className="text-3xl md:text-5xl font-black text-gray-800 tracking-tight">{currentQuestion.questionText}</h2>
             </motion.div>
 
             <div className="flex-1 grid grid-cols-2 gap-2 md:gap-4 pb-2 max-w-5xl mx-auto w-full">
                 <AnimatePresence>
-                    {question.options.map((opt: string, i: number) => (
+                    {currentQuestion.options.map((opt: string, i: number) => (
                         <motion.button
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}

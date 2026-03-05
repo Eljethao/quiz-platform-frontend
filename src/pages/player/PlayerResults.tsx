@@ -35,13 +35,19 @@ const PlayerResults: React.FC = () => {
             navigate(`/play/game`, { state: { question: questionData } });
         });
 
-        socket.on('leaderboard', (data: PlayerScore[]) => {
-            const idx = data.findIndex(p => p.nickname === nickname);
+        socket.on('leaderboard', (data: { players: PlayerScore[]; isFinal: boolean }) => {
+            // Support both old array format and new object format backward-compatibly
+            const playerArray = Array.isArray(data) ? data : data.players;
+            const finalFlag = Array.isArray(data) ? false : data.isFinal;
+
+            const idx = playerArray.findIndex(p => p.nickname === nickname);
             if (idx !== -1) {
                 setPosition(idx + 1);
-                setFinalScore(data[idx].score);
+                setFinalScore(playerArray[idx].score);
             }
-            setIsFinalResult(true); // server sends leaderboard = final results for player
+            if (finalFlag) {
+                setIsFinalResult(true);
+            }
         });
 
         return () => {

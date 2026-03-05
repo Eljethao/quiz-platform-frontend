@@ -19,18 +19,16 @@ export const PlayerContext = createContext<PlayerContextType>({
 });
 
 export const PlayerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [player, setPlayer] = useState<PlayerState>({ pin: '', nickname: '', avatar: '' });
-
-    // Load from localStorage on mount
-    useEffect(() => {
+    const [player, setPlayer] = useState<PlayerState>(() => {
         const storedPin = localStorage.getItem('player_pin');
         const storedNickname = localStorage.getItem('player_nickname');
         const storedAvatar = localStorage.getItem('player_avatar');
-
-        if (storedPin && storedNickname && storedAvatar) {
-            setPlayer({ pin: storedPin, nickname: storedNickname, avatar: storedAvatar });
-        }
-    }, []);
+        return {
+            pin: storedPin || '',
+            nickname: storedNickname || '',
+            avatar: storedAvatar || ''
+        };
+    });
 
     const setPlayerState = (pin: string, nickname: string, avatar: string) => {
         setPlayer({ pin, nickname, avatar });

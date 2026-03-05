@@ -45,13 +45,20 @@ const HostLobby: React.FC = () => {
         };
         fetchQuiz();
 
-        socket.on('game-created', (data: { pin: string }) => {
+        const handleGameCreated = (data: { pin: string }) => {
             setGamePin(data.pin);
-        });
+            // Save quiz to localStorage purely so HostGame can survive a hard refresh
+            if (quiz) {
+                localStorage.setItem(`host_quiz_${data.pin}`, JSON.stringify(quiz));
+            }
+        };
 
-        socket.on('update-lobby', (playerList: Player[]) => {
+        const handleUpdateLobby = (playerList: Player[]) => {
             setPlayers(playerList);
-        });
+        };
+
+        socket.on('update-lobby', handleUpdateLobby);
+        socket.on('game-created', handleGameCreated);
 
         return () => {
             socket.off('game-created');

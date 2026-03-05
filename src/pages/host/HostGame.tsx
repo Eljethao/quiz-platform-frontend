@@ -22,16 +22,22 @@ const HostGame: React.FC = () => {
     const socket = useContext(SocketContext);
     const { width, height } = useWindowSize();
 
-    const quiz = location.state?.quiz;
+    // Recover quiz from location state or localStorage
+    const savedQuiz = localStorage.getItem(`host_quiz_${pin}`);
+    const initialQuiz = location.state?.quiz || (savedQuiz ? JSON.parse(savedQuiz) : null);
+    const quiz = initialQuiz;
 
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(-1);
     const [timeLeft, setTimeLeft] = useState(0);
     const [answersCount, setAnswersCount] = useState<Record<number, number>>({ 0: 0, 1: 0, 2: 0, 3: 0 });
     const [totalAnswered, setTotalAnswered] = useState(0);
-    const totalPlayers: number = location.state?.players?.length ?? 0;
+    const [totalPlayers, setTotalPlayers] = useState(location.state?.players?.length ?? 0);
     const [showResults, setShowResults] = useState(false);
     const [showLeaderboard, setShowLeaderboard] = useState(false);
     const [leaderboardData, setLeaderboardData] = useState<PlayerScore[]>([]);
+
+    // Recovery state
+    const [isRecovering, setIsRecovering] = useState(!location.state?.players);
     // Countdown shown on leaderboard before auto-advancing to next question
     const [leaderboardCountdown, setLeaderboardCountdown] = useState<number | null>(null);
     const autoNextRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,21 +45,42 @@ const HostGame: React.FC = () => {
     useEffect(() => {
         if (!socket) return;
 
+        if (quiz) {
+            localStorage.setItem(`host_quiz_${pin}`, JSON.stringify(quiz));
+        }
+
+        if (isRecovering) {
+            socket.emit('request-current-state', { pin, isHost: true });
+        }
+
+        socket.on('host-state-recovered', (state: { currentQuestionIndex: number; isActive: boolean; players: any[] }) => {
+            setTotalPlayers(state.players.length);
+            setCurrentQuestionIndex(state.currentQuestionIndex);
+
+            if (state.currentQuestionIndex >= 0 && state.isActive) {
+                // We're mid-question, to be perfectly safe we just show the results early so the host can progress
+                setShowResults(true);
+            }
+            setIsRecovering(false);
+        });
+
         socket.on('player-answered', (data: { answerIndex: number }) => {
             setAnswersCount(prev => ({ ...prev, [data.answerIndex]: (prev[data.answerIndex] || 0) + 1 }));
             setTotalAnswered(prev => prev + 1);
         });
 
-        socket.on('leaderboard', (data: PlayerScore[]) => {
-            setLeaderboardData(data);
+        socket.on('leaderboard', (data: any) => {
+            const players = Array.isArray(data) ? data : data.players;
+            setLeaderboardData(players);
             setShowLeaderboard(true);
         });
 
         return () => {
             socket.off('player-answered');
             socket.off('leaderboard');
+            socket.off('host-state-recovered');
         };
-    }, [socket]);
+    }, [socket, pin, quiz, isRecovering]);
 
     // Timer countdown
     useEffect(() => {
@@ -105,15 +132,20 @@ const HostGame: React.FC = () => {
             setTotalAnswered(0);
             socket?.emit('next-question', { pin, question: q });
         } else {
-            socket?.emit('show-leaderboard', pin);
+            socket?.emit('show-leaderboard', { pin, isFinal: true });
         }
     };
 
     const handleShowLeaderboard = () => {
-        socket?.emit('show-leaderboard', pin);
+        socket?.emit('show-leaderboard', { pin, isFinal: currentQuestionIndex >= quiz!.questions.length - 1 });
     };
 
-    if (!quiz) return <div>Loading or no quiz data...</div>;
+    if (!quiz || isRecovering) return (
+        <div className="min-h-screen bg-kahootPurple flex flex-col items-center justify-center text-white">
+            <h1 className="text-3xl font-bold mb-4">Reconnecting Host...</h1>
+            <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-white mt-4" />
+        </div>
+    );
 
     const isFinalLeaderboard = currentQuestionIndex >= quiz.questions.length - 1;
 
@@ -269,7 +301,10 @@ const HostGame: React.FC = () => {
                             <motion.button
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                onClick={handleShowLeaderboard}
+                                onClick={() => {
+                                    setShowResults(true);
+                                    socket?.emit('time-up', pin);
+                                }}
                                 className="bg-kahootBlue text-white font-bold text-sm py-2 px-4 rounded shadow-lg hover:brightness-110 transition"
                             >
                                 All Answered — Next ✓
